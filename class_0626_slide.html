@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>6/26 ゲーム開発 - AI動画レビューによるQA・チケット対応の高速化</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.3.1/reset.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.3.1/reveal.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.3.1/theme/blood.min.css" id="theme">
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --main-color: #00ffcc;
+            --accent-color: #ff00ff;
+            --bg-dark: #0a0a0f;
+        }
+        .reveal { background: var(--bg-dark); }
+        .reveal .slides {
+            text-align: center;
+            width: 100% !important;
+            height: 100% !important;
+            inset: 0 !important;
+        }
+        .reveal h1, .reveal h2, .reveal h3, .reveal h4 { font-family: 'DotGothic16', sans-serif; text-transform: none; }
+        .reveal h1 { color: var(--accent-color); text-shadow: 0 0 20px var(--accent-color); }
+        .reveal h2 { color: var(--main-color); text-shadow: 0 0 15px var(--main-color); }
+        .reveal h3 { font-size: 1.2em !important; color: var(--accent-color) !important; margin-bottom: 8px !important; }
+
+        .reveal .slides section > * {
+            max-width: 100% !important;
+            width: 100% !important;
+        }
+        .reveal .slides section {
+            padding: 30px !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            height: 100% !important;
+            box-sizing: border-box !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: flex-start !important;
+            align-items: center !important;
+        }
+
+        .reveal p, .reveal li {
+            font-size: 0.95em !important;
+            line-height: 1.5 !important;
+        }
+
+        .glitch { text-shadow: 0 0 10px currentColor; }
+        .accent-line { width: 60%; height: 3px; background: linear-gradient(to right, var(--accent-color), var(--main-color)); margin: 0 auto; }
+
+        .task-box {
+            background: rgba(0,0,0,0.8);
+            border: 3px solid var(--main-color);
+            padding: 15px;
+            text-align: left;
+            width: 100%;
+            box-shadow: 0 0 15px rgba(0,255,204,0.15);
+            box-sizing: border-box;
+        }
+        .task-box.urgent {
+            border-color: var(--accent-color);
+            box-shadow: 0 0 15px rgba(255,0,255,0.15);
+        }
+        .task-box h4 {
+            color: var(--main-color);
+            margin-top: 0;
+            font-size: 1.1em;
+            border-bottom: 2px dashed var(--main-color);
+            padding-bottom: 6px;
+            margin-bottom: 10px;
+        }
+        .task-box.urgent h4 {
+            color: var(--accent-color);
+            border-bottom-color: var(--accent-color);
+        }
+        .task-box ul { font-size: 0.85em; margin-left: 20px; color: #ccc; }
+        .task-box li { margin-bottom: 6px; }
+
+        .timeline-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: stretch;
+            background: #111;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid #333;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .timeline-step {
+            text-align: center;
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+        }
+        .timeline-arrow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--main-color);
+            font-size: 1.1em;
+            padding: 0 3px;
+            font-weight: bold;
+            user-select: none;
+        }
+        .step-time { font-size: 0.85em; color: var(--accent-color); font-weight: bold; white-space: nowrap; }
+        .step-name { font-size: 0.7em; margin-top: 4px; color: #fff; line-height: 1.25; }
+
+        .glass-card {
+            background: rgba(0,0,0,0.6);
+            border: 2px solid var(--main-color);
+            padding: 15px;
+            box-shadow: 0 0 15px rgba(0,255,204,0.1);
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .blink-warning { animation: blink 1s ease-in-out infinite; }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .submit-layout {
+            display: flex;
+            gap: 15px;
+            width: 100%;
+            margin-top: 10px;
+            align-items: stretch;
+            box-sizing: border-box;
+        }
+        .submit-col {
+            flex: 1;
+            background: rgba(0,0,0,0.8);
+            border: 3px solid var(--main-color);
+            padding: 15px;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            height: auto;
+        }
+        .submit-col.right {
+            border-color: var(--accent-color);
+        }
+        .template-box {
+            background: rgba(0,0,0,0.7);
+            border: 1px solid #666;
+            padding: 10px;
+            margin-top: 8px;
+            font-family: monospace;
+            font-size: 0.8em;
+            line-height: 1.5;
+            overflow-y: visible;
+            color: #fff;
+            box-sizing: border-box;
+        }
+        .terminal-window {
+            margin: 10px 0 !important;
+            width: 100%;
+            border: 2px solid var(--main-color);
+            background: rgba(0, 0, 0, 0.95);
+            box-shadow: 4px 4px 0px var(--accent-color);
+            box-sizing: border-box;
+        }
+        .terminal-header {
+            background: #222;
+            padding: 5px 10px;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #444;
+        }
+        .terminal-header .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .terminal-header .dot.red { background: #ff5f56; }
+        .terminal-header .dot.yellow { background: #ffbd2e; }
+        .terminal-header .dot.green { background: #27c93f; }
+        .terminal-body {
+            padding: 10px !important;
+            text-align: left;
+        }
+        .terminal-body pre {
+            margin: 0 !important;
+        }
+        .terminal-body code {
+            font-size: 0.75em !important;
+            line-height: 1.35 !important;
+            color: #ccc;
+            font-family: monospace;
+            display: block;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <div class="reveal">
+        <div class="slides">
+
+            <!-- Slide 1: タイトル -->
+            <section style="justify-content: center !important; padding-top: 50px !important;">
+                <h1 class="glitch" style="font-size: 2.3em !important; margin-bottom: 0.1em !important;">ゲーム開発</h1>
+                <h2 class="glitch" style="font-size: 1.25em !important; margin-bottom: 0.3em !important;">～ QA・チケット起票の次なる一手：AI動画レビューと修正案の提示 ～</h2>
+                <div class="accent-line" style="margin: 15px auto; height: 3px;"></div>
+                <p style="font-size: 1.0em !important; margin-bottom: 20px;">6月26日（金） 1限 (9:15-10:45) ＆ 2限 (11:00-12:30)</p>
+                <div style="display: flex; justify-content: center; gap: 15px; margin-top: 10px;">
+                    <div style="background: rgba(255,0,85,0.15); border: 2px solid #ff0055; padding: 8px 20px; border-radius: 8px;">
+                        <div style="font-size: 0.65em; color: #ff0055;">本日の最優先ミッション</div>
+                        <div style="font-size: 1.15em; font-weight: bold; color: #ff0055; font-family: 'DotGothic16', sans-serif; margin-top: 4px;" class="blink-warning">プレイ動画からAIに課題を起票させ、修正の仕方を提示してもらう</div>
+                    </div>
+                    <div style="background: rgba(0,255,204,0.1); border: 2px solid #00ffcc; padding: 8px 20px; border-radius: 8px;">
+                        <div style="font-size: 0.65em; color: #00ffcc;">目標マイルストーン</div>
+                        <div style="font-size: 1.15em; font-weight: bold; color: #00ffcc; font-family: 'DotGothic16', sans-serif; margin-top: 4px;">7/3 β版提出（手触り極限の安定ビルド）</div>
+                    </div>
+                </div>
+                <aside class="notes">
+                    みなさんおはようございます。本日は6月26日、1限と2限 of 連続でゲーム開発を行います。今週はテストプレイ（QA）の実施とバグ・手触りの違和感に対する「チケット起票」を進めてきました。本日はそのQAの流れをさらに進化させます。プレイ動画をマルチモーダルAIに投げて客観的な課題を「自動起票」させ、さらにその結果を元にコーディングAIに「修正方法を提示」してもらう。AI協調型の最新QAフローを習得し、7/3のβ版提出に向けたブラッシュアップを一気に加速させましょう。
+                </aside>
+            </section>
+
+            <!-- Slide 2: QAプロセスの進化 -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.5em; margin-bottom: 15px !important;">🧭 QA（品質管理）プロセスのアップデート</h2>
+                <div style="display: flex; gap: 20px; text-align: left; font-size: 0.8em; align-items: stretch; width: 100%; flex: 1;">
+                    <div class="glass-card" style="flex: 1; margin: 0 !important; padding: 15px !important; display: flex; flex-direction: column; justify-content: center;">
+                        <p style="margin: 0 0 10px 0; font-weight: bold; color: #aaa; font-size: 1.05em;">今週火曜・水曜までのQA</p>
+                        <ul style="margin: 0; line-height: 1.6; padding-left: 1.2em;">
+                            <li>人間がテストプレイする</li>
+                            <li>手触りの違和感やバグを見つける</li>
+                            <li>自分で文言を考えてチケットを起票する</li>
+                            <li>プログラマーが手動でコードを直す</li>
+                        </ul>
+                        <p style="font-size: 0.75em; color: #ff5f56; margin-top: 10px; line-height: 1.3;">
+                            ※ 詳細が一言だけのチケット（例:「宝箱が消える」）だと、開発者が再現させるだけで時間がかかってしまう。
+                        </p>
+                    </div>
+                    <div style="display: flex; align-items: center; font-size: 1.5em; color: var(--accent-color); font-weight: bold;">➔</div>
+                    <div class="glass-card" style="flex: 1; margin: 0 !important; padding: 15px !important; border: 2px solid var(--accent-color); box-shadow: 4px 4px 0px var(--main-color); display: flex; flex-direction: column; justify-content: center;">
+                        <p style="margin: 0 0 10px 0; font-weight: bold; color: var(--accent-color); font-size: 1.05em;">本日のAI協調型QA</p>
+                        <ul style="margin: 0; line-height: 1.6; padding-left: 1.2em;">
+                            <li>ゲームのプレイ動画を30秒撮影する</li>
+                            <li><b>動画をマルチモーダルAI（Gemini）に入力</b></li>
+                            <li><b>AIが客観的な問題点・改善案を自動起票</b></li>
+                            <li><b>その結果をコーディングAIに渡して修正案を提示してもらう</b></li>
+                        </ul>
+                        <p style="font-size: 0.75em; color: var(--main-color); margin-top: 10px; line-height: 1.3;">
+                            ※ 第三者（AI）の客観的な視点で具体的な再現性・改善手順を引き出し、一瞬で修正方法がわかる。
+                        </p>
+                    </div>
+                </div>
+                <aside class="notes">
+                    これまでのQAプロセスの進化についてです。昨日までは、手動でテストプレイしてスプレッドシートやSlackにチケットを起票していました。しかし、詳細が少なくて内容が開発メンバーに伝わりにくいチケットも多くありました。そこで本日は、プレイ動画をAIに見せて客観的に課題を「自動起票」させ、それを直接プログラミングAIに投げて「修正の仕方」を出してもらうサイクルを回します。
+                </aside>
+            </section>
+
+            <!-- Slide 3: 本日の全体のタイムライン -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.5em; margin-bottom: 12px !important;">⏱️ 本日のタイムライン</h2>
+                <p style="font-size: 0.85em; margin-bottom: 10px; text-align: left; color: #ccc;">
+                    1限でAIによる「動画レビュー ➔ チケット起票 ➔ 修正案提示」を体験し、2限でさらに高度なサイクルを重ねます。
+                </p>
+
+                <div class="timeline-bar" style="font-size: 0.8em; margin-top: 5px;">
+                    <div class="timeline-step" style="flex: 0.7;">
+                        <div class="step-time">09:15-09:30</div>
+                        <div class="step-name">ガイダンス<br><span style="color:#aaa;">AI駆動QAの解説</span></div>
+                    </div>
+                    <div class="timeline-arrow">▶</div>
+                    <div class="timeline-step" style="flex: 1.2;">
+                        <div class="step-time">09:30-10:10</div>
+                        <div class="step-name" style="color: var(--main-color);">演習1・2<br><span style="color:#aaa;">対象ゲーム決定＆動画撮影</span></div>
+                    </div>
+                    <div class="timeline-arrow">▶</div>
+                    <div class="timeline-step" style="flex: 1.2;">
+                        <div class="step-time">10:10-10:45</div>
+                        <div class="step-name" style="color: var(--accent-color);">演習3・4<br><span style="color:#aaa;">AIレビュー＆修正案の提示</span></div>
+                    </div>
+                    <div class="timeline-arrow" style="color:#aaa;">➔</div>
+                    <div class="timeline-step" style="flex: 1.3;">
+                        <div class="step-time">11:00-12:15</div>
+                        <div class="step-name" style="color: #ffea00;">2限：演習5・6<br><span style="color:#aaa;">再レビュー・高度なQA議論</span></div>
+                    </div>
+                    <div class="timeline-arrow">▶</div>
+                    <div class="timeline-step" style="flex: 0.8;">
+                        <div class="step-time">12:15-12:30</div>
+                        <div class="step-name">デバッグ報告<br><span style="color:#aaa;">Slackへ報告</span></div>
+                    </div>
+                </div>
+
+                <div class="glass-card" style="margin-top: 15px; text-align: left; padding: 12px 18px !important;">
+                    <span style="color: #ffea00; font-weight: bold; font-size: 0.9em;">🎯 本日の目標：</span><br>
+                    <span style="color: #eee; font-size: 0.8em; line-height: 1.45;">
+                        チーム開発中のゲーム、または個人作品を対象に、AIを用いた動画QAレビュー ➔ 修正案提示のループを回し、「バグの撲滅」と「手触り（UX）の劇的な向上」を達成すること。
+                    </span>
+                </div>
+                <aside class="notes">
+                    本日のタイムラインです。1限は、自分たちのゲームを対象にしたプレイ動画の撮影、Geminiによる客観的レビュー、精度重視の厳しいダメ出し、整理された課題を元にコーディングAIを使ったバグや手触りの修正案の提示と手動適用までを体験します。2限はさらに改善を繰り返し、より高度な「複数ペルソナAIによるQA議論」も実行します。
+                </aside>
+            </section>
+
+            <!-- Slide 4: 演習1 - 対象ゲームの決定 -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.5em; margin-bottom: 10px !important;">【演習1】QA対象ゲームと最新コードの用意（30分）</h2>
+                <div style="text-align: left; font-size: 0.75em; display: flex; gap: 15px; align-items: stretch; flex: 1;">
+                    <div style="flex: 1.2; display: flex; flex-direction: column; gap: 8px;">
+                        <p style="margin: 0; line-height: 1.45; color: #ccc;">
+                            現在チーム開発を進めているゲーム、またはご自身の個人制作ゲームの「最新ビルドとプログラムコード」を用意します。
+                        </p>
+                        <div style="padding: 8px 12px; background: rgba(0,0,0,0.7); border: 2px solid var(--main-color);">
+                            <p style="margin: 0 0 4px 0; font-weight: bold; color: var(--main-color); font-size: 1.0em;">🛠️ 本日の対象プロジェクト</p>
+                            <ul style="margin: 0; padding-left: 1.2em; line-height: 1.45; color: #bbb;">
+                                <li>チーム開発で現在制作しているUnity、またはUnreal Engine (UE) のプロジェクトが対象です。</li>
+                                <li>ゲーム開発の授業で実際に制作しているゲームが対象です。</li>
+                            </ul>
+                        </div>
+                        <div class="glass-card" style="padding: 10px !important; border-left: 4px solid var(--accent-color); margin: 0 !important;">
+                            <span style="color: var(--accent-color); font-weight: bold;">💡 すでにチケットが沢山あるチームも：</span><br>
+                            <span style="color: #ccc; line-height: 1.35;">
+                                すでに多くのバグチケットが溜まっている場合も、それらを直すための具体的な情報（被弾時の演出不足、カメラ挙動の違和感など）をAIの厳しいダメ出しでより詳細化し、具体的な修正方法を提示してもらうことができます。
+                            </span>
+                        </div>
+                    </div>
+                    <div style="flex: 0.8; text-align: center; padding: 12px; background: rgba(0,0,0,0.7); border: 2px solid var(--main-color); display: flex; flex-direction: column; justify-content: center; align-items: center;">
+                        <div style="font-size: 3em; margin-bottom: 8px;">🎮</div>
+                        <p style="font-size: 0.9em; color: var(--accent-color); font-weight: bold; margin: 0 0 6px 0;">最新コードを手元に準備</p>
+                        <p style="font-size: 0.75em; color: #aaa; margin: 0; line-height: 1.4;">
+                            AIに直接読み込ませるための、メインとなるスクリプトファイル（プレイヤー制御や、シーンの管理コード）の場所を確認し、コピーできるようにしておきましょう。
+                        </p>
+                    </div>
+                </div>
+                <aside class="notes">
+                    演習1はQA対象ゲームの準備です。自分たちが現在チームで開発しているUnityやUEのプロジェクトを対象にします。AIがコードを直接修正・提案できるように、対象となるメインのC#やC++スクリプトファイルなどの場所を確認しておいてください。
+                </aside>
+            </section>
+
+            <!-- Slide 5: 演習2 - プレイ動画の撮影 -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.5em; margin-bottom: 15px !important;">【演習2】QA・手触り確認用のプレイ動画の撮影（10分）</h2>
+                <div style="text-align: left; font-size: 0.85em; width: 100%;">
+                    <p style="margin-top: 0; margin-bottom: 15px; color: #ccc;">
+                        自分たちのゲームをプレイし、QAレビュー用の動画を撮影・録画します。
+                    </p>
+
+                    <div class="glass-card" style="padding: 20px !important; margin: 15px 0 !important; border-color: var(--accent-color);">
+                        <p style="margin: 0 0 10px 0; font-weight: bold; color: var(--accent-color); font-size: 1.05em;">📹 動画撮影の注意点</p>
+                        <ul style="margin: 0; padding-left: 1.5em; line-height: 1.7; color: #eee;">
+                            <li style="margin-bottom: 8px;"><b>動画の長さは30秒～1分程度</b>。AIの入力容量（50MB以下）に抑えてください。</li>
+                            <li style="margin-bottom: 8px;">「バグが発生する操作」や、「操作しづらい箇所」、「演出が寂しいシーン（被弾、ジャンプ、ゲームオーバー等）」を意図的に含めて撮影します。</li>
+                            <li>余計な説明字幕や実況声は入れず、ゲームの純粋なプレイ画面のみを録画してください。</li>
+                        </ul>
+                    </div>
+
+                    <div class="glass-card" style="padding: 10px 15px !important; background: rgba(0,0,0,0.4); border: 1px dashed var(--main-color); margin-top: 15px;">
+                        <span style="color: var(--main-color); font-weight: bold; font-size: 0.85em;">💡 録画のショートカットキー</span><br>
+                        <span style="font-size: 0.8em; color: #ccc;">
+                            ・Windows: <b>Win + Alt + R</b> （または Win + G のゲームバーを使用）<br>
+                            ・Mac: <b>Cmd + Shift + 5</b> （画面収録機能）
+                        </span>
+                    </div>
+                </div>
+                <aside class="notes">
+                    プレイ動画の撮影についてです。特にバグが起きる瞬間や、操作しにくい・気持ちよくないといった「手触りを確認したい操作」を行っている様子を30秒から1分程度で録画してください。AIにその動きを見せてQAレビューを行わせます。
+                </aside>
+            </section>
+
+            <!-- Slide 6: 演習3 - AIによるレビュー実行（目的別プロンプト） -->
+            <section id="slide-exercise-3-intro">
+                <h2 class="glitch" style="font-size: 1.4em; margin-bottom: 10px !important;">【演習3】マルチモーダルAIによる容赦ない動画レビュー（15分）</h2>
+                <div style="text-align: left; font-size: 0.85em; width: 100%;">
+                    <p style="margin-bottom: 12px; color: #ccc;">
+                        録画した動画をマルチモーダルAI（Gemini など）にアップロードし、お世辞抜きの超辛口プロンプトを入力して、冷酷にバグや課題を叩き出させます。
+                    </p>
+                    <div class="glass-card" style="padding: 15px !important; margin: 10px 0 !important; border-color: var(--main-color);">
+                        <p style="margin: 0 0 10px 0; font-weight: bold; color: var(--main-color); font-size: 1.05em;">📋 妥協ゼロのQAレビュー視点選択（スライド下キーでプロンプトを表示）</p>
+                        <ul style="margin: 0; line-height: 1.6; color: #eee; padding-left: 1.5em;">
+                            <li style="margin-bottom: 10px;"><b>A. 妥協ゼロのシニアUXディレクター：</b>少しの引っかかりも許さず認知負荷や手触りを詰める</li>
+                            <li style="margin-bottom: 10px;"><b>B. 容赦ない地獄のクソゲーハンター（Steam）：</b>説明不足、理不尽さ、もっさり感を徹底的に叩き潰す</li>
+                            <li style="margin-bottom: 0;"><b>C. 超大手スタジオの鬼採用審査官：</b>プロ品質を基準とし、学生の妥協を容赦なく減点・ダメ出しする</li>
+                        </ul>
+                    </div>
+                    <p style="text-align: center; margin-top: 15px; color: var(--accent-color); font-size: 0.9em; font-weight: bold; border: 1px dashed var(--accent-color); padding: 8px;">
+                        🔽 キーボードの下矢印（↓）キーを押して、使用するプロンプトを確認してください
+                    </p>
+                </div>
+                <aside class="notes">
+                    録画ができたら、AIに容容のないQAレビューを行わせます。GeminiなどのAIツールを立ち上げ、動画を添付し、これから紹介する超辛口のプロンプトを投げて客観的な課題を強制的に出させます。キーボードの下キーを押してプロンプトを確認してください。
+                </aside>
+            </section>
+
+            <!-- Slide 6-2: プロンプトA -->
+            <section id="slide-prompt-ux">
+                <h3 style="font-size: 1.25em !important; margin-bottom: 5px !important; color: var(--main-color) !important;">A. 妥協ゼロのシニアUXディレクターQAプロンプト</h3>
+                <div style="text-align: left; font-size: 0.72em; display: flex; gap: 15px; align-items: stretch; width: 100%; flex: 1;">
+                    <div style="flex: 0.9; display: flex; flex-direction: column; justify-content: center; gap: 8px;">
+                        <p style="margin:0; line-height: 1.4; color: #ccc;">
+                            世界トップクラスのゲームスタジオのシニアUXディレクターとして、認知負荷、もっさり感、情報設計の欠陥をシビアに査定。「この程度でいいだろう」という甘えを一切許さず、致命的なUX欠陥TOP5をチケット起票させます。
+                        </p>
+                        <div class="glass-card" style="padding: 10px !important; margin: 0 !important; border-left: 4px solid var(--main-color);">
+                            💡 <b>ポイント：</b><br>
+                            プロンプト内の【ゲームタイトル】などの情報を、自分たちが開発しているものに書き換えて動画と一緒に送信してください。
+                        </div>
+                    </div>
+                    <div class="terminal-window" style="flex: 1.1; margin: 0 !important; display: flex; flex-direction: column; height: 100%;">
+                        <div class="terminal-header">
+                            <div class="dot red"></div>
+                            <div class="dot yellow"></div>
+                            <div class="dot green"></div>
+                            <span style="color: var(--main-color); margin-left: 10px; font-family: monospace; font-size: 0.8em;">ux_director_prompt.txt</span>
+                        </div>
+                        <div class="terminal-body" style="overflow-y: auto;">
+                            <code>あなたはユーザー体験（UX）に一切の妥協を許さない、世界トップクラスのゲームスタジオのシニアUXディレクターです。
+添付したプレイ動画を見て、プレイヤーが少しでもストレスを感じたり、迷ったり、興ざめしたりするポイントを容赦なくすべて洗い出してください。
+
+【ゲームタイトル】（記入）
+【ジャンル】（記入）
+【対象プレイヤー】（記入）
+【ゲームの目的】（記入）
+
+「この程度でいいだろう」という甘えを一切排除し、以下のシビアな観点で分析してください。
+■ユーザーの認知負荷：開始3秒で何をすべきか完璧に理解できるか。情報過多や説明不足で混乱していないか。
+■インタラクション（手触り）：操作に対して十分な「気持ちよさ（フィードバック）」があるか。カクつきやもっさり感はないか。
+■UIの欠陥：視覚的なヒエラルキー、文字の読みやすさ、位置関係でプレイヤーが混乱しないか。
+■ストレスポイント：理不尽な死、無駄な待ち時間、画面の見づらさなど、プレイヤーがイライラする瞬間。
+
+最後に「最優先で今すぐ直すべき致命的なUX欠陥TOP5」をバグチケット形式で厳しく指摘してください。</code>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Slide 6-3: プロンプトB -->
+            <section id="slide-prompt-steam">
+                <h3 style="font-size: 1.25em !important; margin-bottom: 5px !important; color: var(--accent-color) !important;">B. 容赦ない地獄のクソゲーハンターQAプロンプト</h3>
+                <div style="text-align: left; font-size: 0.72em; display: flex; gap: 15px; align-items: stretch; width: 100%; flex: 1;">
+                    <div style="flex: 0.9; display: flex; flex-direction: column; justify-content: center; gap: 8px;">
+                        <p style="margin:0; line-height: 1.4; color: #ccc;">
+                            少しでも退屈・理不尽・不親切な点があれば即座に「お勧めしません」を叩きつける地獄のレビュアー。「初見プレイでの不親切さ」「ゴミのようなUI」「レスポンスの悪さ」を痛烈にバカにし、徹底的に欠点を暴き出させます。
+                        </p>
+                        <div class="glass-card" style="padding: 10px !important; margin: 0 !important; border-color: var(--accent-color); border-left: 4px solid var(--accent-color);">
+                            💡 <b>狙い：</b><br>
+                            お世辞や褒め言葉を完全に排除し、ユーザー離読を引き起こす要因を徹底的に叩き出させて、デバッグチケットのネタとします。
+                        </div>
+                    </div>
+                    <div class="terminal-window" style="flex: 1.1; margin: 0 !important; display: flex; flex-direction: column; height: 100%;">
+                        <div class="terminal-header">
+                            <div class="dot red"></div>
+                            <div class="dot yellow"></div>
+                            <div class="dot green"></div>
+                            <span style="color: var(--main-color); margin-left: 10px; font-family: monospace; font-size: 0.8em;">クソゲーハンター_prompt.txt</span>
+                        </div>
+                        <div class="terminal-body" style="overflow-y: auto;">
+                            <code>あなたはSteamで数万件のレビューを書き、少しでも退屈・理不尽・不親切な点があれば即座に「お勧めしません（赤親指）」を叩きつける、極めて辛口で妥協のないレビュアーです。
+このゲームのプレイ動画を見て、初見プレイヤーとして容赦のないQAレビューを行ってください。
+
+以下の欠点を徹底的に探し出し、痛烈に批判してください。
+・「こんなの初見で分かるわけがない」という不親切・説明不足な点
+・「遊ばせる気があるのか」と感じる理不尽なゲームバランスや調整不足
+・「目が疲れる」「情報が何も入ってこない」ゴミのようなUI配置
+・「操作していて全く気持ちよくない」もっさりした手触りやレスポンスの悪さ
+・「テンポが最悪」で今すぐゲームを閉じて返金申請したくなる瞬間
+
+お世辞や褒め言葉は一切不要です。プレイヤーを激怒させて離脱させる致命的な原因をすべて暴き出し、叩きつけてください。
+最後に、このゲームを「最低限遊べるレベル」に引き上げるための具体的な解決策を怒りを込めて提案してください。</code>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Slide 6-4: プロンプトC -->
+            <section id="slide-prompt-portfolio">
+                <h3 style="font-size: 1.25em !important; margin-bottom: 5px !important; color: #ffea00 !important;">C. 超大手スタジオの鬼採用審査官QAプロンプト</h3>
+                <div style="text-align: left; font-size: 0.72em; display: flex; gap: 15px; align-items: stretch; width: 100%; flex: 1;">
+                    <div style="flex: 0.9; display: flex; flex-direction: column; justify-content: center; gap: 8px;">
+                        <p style="margin:0; line-height: 1.4; color: #ccc;">
+                            超有名スタジオで毎年数千人の応募を落とし続ける審査ディレクターの目線。「プロクオリティ」を100点とし、学生レベルの甘い設計や粗、手触りの悪さを冷酷に減点し、不合格の理由を容赦なくダメ出しさせます。
+                        </p>
+                        <div class="glass-card" style="padding: 10px !important; margin: 0 !important; border-color: #ffea00; border-left: 4px solid #ffea00;">
+                            💡 <b>狙い：</b><br>
+                            「動いているからいいや」という言い訳を叩き潰し、ポートフォリオを選考通過レベルまで引き上げるために不足している完成度の差分を冷徹に浮き彫りにします。
+                        </div>
+                    </div>
+                    <div class="terminal-window" style="flex: 1.1; margin: 0 !important; display: flex; flex-direction: column; height: 100%;">
+                        <div class="terminal-header">
+                            <div class="dot red"></div>
+                            <div class="dot yellow"></div>
+                            <div class="dot green"></div>
+                            <span style="color: var(--main-color); margin-left: 10px; font-family: monospace; font-size: 0.8em;">鬼採用審査官_prompt.txt</span>
+                        </div>
+                        <div class="terminal-body" style="overflow-y: auto;">
+                            <code>あなたは世界トップクラスのゲーム会社で、毎年数千人の応募作を審査している百戦錬磨の鬼採用ディレクターです。
+添付されたゲーム動画を見て、これがプロの就職作品として通用するかどうかを極めて高い基準で冷酷にQA評価してください。
+
+学生の甘えや「動いているからいいや」という妥協を一切許さず、以下の項目を100点満点（プロレベルを100点とする）でシビアに採点し、減点理由を容赦なく説明してください。
+・企画の独自性（どこかで見たコピー品になっていないか）：（点数）
+・技術的なアピール度（プロが見て『ほう』と唸る実装があるか）：（点数）
+・ゲームデザイン・調整力（手触りや難易度が適切にコントロールされているか）：（点数）
+・完成度・QAレベル（バグ、粗、不親切さが放置されていないか）：（点数）
+
+総合評価として「この学生を面接に呼ぶ価値があるか（合格/不合格）」を判定し、その冷酷な理由を述べてください。
+最後に、この作品をゴミ箱行きから救い出し、選考通過レベルにするために「必須で直すべき項目」を優先度順にダメ出ししてください。</code>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Slide 7: 演習4 - AIによるチケット対応と修正案の提示 -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.5em; margin-bottom: 12px !important;">【演習4】レビュー結果のチケット起票とAIによる修正案の提示（20分）</h2>
+                <div style="text-align: left; font-size: 0.72em; display: flex; gap: 15px; align-items: stretch; width: 100%; flex: 1;">
+                    <div style="flex: 1.1; display: flex; flex-direction: column; justify-content: center; gap: 8px;">
+                        <p style="margin-top: 0; line-height: 1.5; color: #ccc;">
+                            AIが出した厳しい改善指摘（今すぐ直すべき致命的な問題など）を、自分たちの「バグチケット」として整理します。<br>
+                            そして、修正対象のコードファイルや設定状況とレビュー指摘テキストを、自分が開発で使用しているコーディングAI（Antigravity、Codex、Cursor、AI Studioなど）に渡し、具体的な修正方法や修正コード案を提示してもらいます。
+                        </p>
+                        <div class="glass-card" style="padding: 10px 15px !important; margin: 0 !important;">
+                            <p style="margin: 0 0 4px 0; font-weight: bold; color: var(--main-color); font-size: 1.0em;">🛠️ Unity（C#）やUE（C++/Blueprint）のAI指示例</p>
+                            <ul style="margin: 0; padding-left: 1.2em; line-height: 1.45; color: #bbb;">
+                                <li>「UnityのC#コードで、CharacterControllerの被弾ノックバック処理を追加して」</li>
+                                <li>「レーダーの表示がプレイヤーの向きに対して上下逆になっているので、C#のベクトル計算を修正して」</li>
+                                <li>「UEのBlueprintでカメラが地形をめり抜けないようにするSpringArmパラメータ設定手順を提示して」</li>
+                            </ul>
+                        </div>
+                        <div class="glass-card" style="padding: 10px !important; border-left: 4px solid var(--accent-color); margin: 0 !important;">
+                            <span style="color: var(--accent-color); font-weight: bold;">💡 AIを賢く使うコツ：</span><br>
+                            <span style="color: #ccc; line-height: 1.35;">
+                                UnityやUEはエディタ側（インスペクタ等）の設定が多いため、直接書き換えさせるのは困難です。AIには「修正の仕方や具体的なコード変更箇所」を提示させ、それを参考に人間が手元のプロジェクトに適用します。
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div class="terminal-window" style="flex: 0.9; margin: 0 !important; display: flex; flex-direction: column; height: 100%;">
+                        <div class="terminal-header">
+                            <div class="dot red"></div>
+                            <div class="dot yellow"></div>
+                            <div class="dot green"></div>
+                            <span style="color: var(--main-color); margin-left: 10px; font-family: monospace; font-size: 0.80em;">bug_fix_instruction.txt</span>
+                        </div>
+                        <div class="terminal-body" style="overflow-y: auto;">
+                            <code>以下のバグチケットと関連コードを読み込み、この問題を解決するための「具体的な修正手順」と「修正コード案」を提示してください。
+
+【ゲームコード/設定】
+（該当するC#スクリプト、C++コード、または設定状況の説明）
+※Blueprintの場合は、ノードの構成や設定をテキストで説明するか、画像を渡すのも有効です。
+
+【バグチケット（AIレビュー指摘）】
+（Geminiで出力された改善案を貼り付け）
+
+この不具合を解消するための、エディタでの設定手順やコード修正案を分かりやすく提示してください。</code>
+                        </div>
+                    </div>
+                </div>
+                <aside class="notes">
+                    演習4では、AIにバグの具体的な修正方針やエディタでの調整手順を出させます。UnityやUEはエディタ側との依存関係が多いため、コードを直接書き換えるのではなく、AIが提示した修正コード例やBlueprintの構成手順を見ながら、手動で手元のプロジェクトに適用・修正していきます。
+                </aside>
+            </section>
+
+            <!-- Slide 8: 演習5 - 再レビューと差分検証 -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.5em; margin-bottom: 12px !important;">【演習5】バグ修正後の動作検証と再レビュー（15分）</h2>
+                <div style="text-align: left; font-size: 0.72em; display: flex; gap: 15px; align-items: stretch; width: 100%; flex: 1;">
+                    <div style="flex: 1.1; display: flex; flex-direction: column; justify-content: center; gap: 8px;">
+                        <p style="margin-top: 0; line-height: 1.5; color: #ccc;">
+                            提示された修正案を手元で適用し、再び30秒程度のテストプレイ動画を録画します。<br>
+                            改善前と改善後の動画（またはそれぞれのレビュー内容）をAIに入力し、課題が本当に解決されたかを差分検証（リグレッションテスト）させます。
+                        </p>
+                        <div class="glass-card" style="padding: 12px 18px !important; margin: 0 !important; border-color: var(--main-color);">
+                            <p style="margin: 0 0 6px 0; font-weight: bold; color: var(--main-color); font-size: 1.0em;">🔍 検証とクローズ判定の観点</p>
+                            <ul style="margin: 0; padding-left: 1.2em; line-height: 1.5; color: #eee;">
+                                <li style="margin-bottom: 6px;">当初チケットとして上がっていた不具合や、操作しづらさは完全に解消されたか</li>
+                                <li>コードを書き換えたことにより、他の箇所に新たなバグ（デグレード）が発生していないか</li>
+                            </ul>
+                        </div>
+                        <p style="margin: 0; line-height: 1.4; color: #aaa;">
+                            別のメンバー（検証担当者）がこの差分レビューを行って「本当に直っていること」を確認し、チケットを正式にクローズとします。
+                        </p>
+                    </div>
+                    
+                    <div class="terminal-window" style="flex: 0.9; margin: 0 !important; display: flex; flex-direction: column; height: 100%;">
+                        <div class="terminal-header">
+                            <div class="dot red"></div>
+                            <div class="dot yellow"></div>
+                            <div class="dot green"></div>
+                            <span style="color: var(--main-color); margin-left: 10px; font-family: monospace; font-size: 0.8em;">regression_test_prompt.txt</span>
+                        </div>
+                        <div class="terminal-body" style="overflow-y: auto;">
+                            <code>改善前と改善後のゲーム動画を比較し、デバッグの検証（QAテスト）を行ってください。
+
+■検証項目：
+1. 起票されていたバグ（例：敵のめり込み、レーダー方向、難易度の理不尽さ）は、改善後動画で正しく解消されているか
+2. 適用した修正によって、新たに発生しているゲーム内の不具合やUXの崩れはないか
+3. 総合的に、今回のバグ修正チケットを「対応完了（クローズ）」と判定してよいか
+
+（改善前後の動画を添付）</code>
+                        </div>
+                    </div>
+                </div>
+                <aside class="notes">
+                    演習5はバグ修正後の検証です。直したゲームを再度撮影し、AIに比較させて、本当にバグが直っているか（デグレードが起きていないか）を検証させます。これで「バグが直ったこと」が確認できたら、初めてそのチケットはクローズになります。
+                </aside>
+            </section>
+
+            <!-- 休憩用スライド -->
+            <section style="justify-content: center !important; align-items: center !important;">
+                <h1 class="glitch" style="font-size: 2.5em !important; color: #ffea00 !important; margin-bottom: 20px !important;">☕ COFFEE BREAK</h1>
+                <div class="accent-line" style="width: 50%; height: 3px; background: #ffea00; margin-bottom: 20px;"></div>
+                <h2 style="font-size: 1.5em !important; color: #fff !important;">休憩時間 (10:45 - 11:00)</h2>
+                <p style="font-size: 1.0em !important; color: #ccc; margin-top: 15px;">2限は 11:00 から再開します。</p>
+            </section>
+
+            <!-- Slide 9: 2限のガイダンスと応用編 -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.4em !important; margin-bottom: 10px !important;">【2限】応用：マルチエージェントQAディスカッション</h2>
+                <div style="text-align: left; font-size: 0.72em; display: flex; gap: 15px; align-items: stretch; width: 100%; flex: 1;">
+                    <div style="flex: 0.9; display: flex; flex-direction: column; gap: 8px; justify-content: center;">
+                        <p style="margin: 0; line-height: 1.45; color: #ccc;">
+                            単一のレビューだけでなく、AIの中に異なる価値観（ペルソナ）を複数立ち上げ、チャット内で擬似的な「QAチームとターゲットプレイヤーによる容赦のない評価会議」を行わせる高度なテクニックです。
+                        </p>
+                        
+                        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;">
+                            <div style="padding: 6px 8px; background: rgba(0,0,0,0.6); border: 1px solid var(--main-color); border-radius: 4px;">
+                                <span style="color: var(--main-color); font-weight: bold;">1. 小学生プレイヤー</span><br>
+                                「直感的につまらない、意味がわからない」などの正直な感想
+                            </div>
+                            <div style="padding: 6px 8px; background: rgba(0,0,0,0.6); border: 1px solid var(--accent-color); border-radius: 4px;">
+                                <span style="color: var(--accent-color); font-weight: bold;">2. ゲーム実況者</span><br>
+                                「配信したときに見栄えがするか、面白いリアクションをとれるか」
+                            </div>
+                            <div style="padding: 6px 8px; background: rgba(0,0,0,0.6); border: 1px solid var(--main-color); border-radius: 4px;">
+                                <span style="color: var(--main-color); font-weight: bold;">3. ゲーム会社プランナー</span><br>
+                                ゲームシステムの整合性、難易度カーブを厳格に評価
+                            </div>
+                            <div style="padding: 6px 8px; background: rgba(0,0,0,0.6); border: 1px solid #ffea00; border-radius: 4px;">
+                                <span style="color: #ffea00; font-weight: bold;">4. ゲーム会社採用担当</span><br>
+                                ポートフォリオとしての技術的なアピール力を審査
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="terminal-window" style="flex: 1.1; margin: 0 !important; display: flex; flex-direction: column; height: 100%;">
+                        <div class="terminal-header">
+                            <div class="dot red"></div>
+                            <div class="dot yellow"></div>
+                            <div class="dot green"></div>
+                            <span style="color: var(--main-color); margin-left: 10px; font-family: monospace; font-size: 0.8em;">multi_agent_qa_debate.txt</span>
+                        </div>
+                        <div class="terminal-body" style="overflow-y: auto;">
+                            <code>以下の4人のペルソナになりきって、添付のゲームプレイ動画を元に、グループディスカッション形式のQA会議を行ってください。
+
+1. 小学生プレイヤー（直感的面白さ、飽きやすさ）
+2. ゲーム実況者（配信映え、リアクションの取りやすさ）
+3. ゲーム会社プランナー（ゲームループの整合性、難易度）
+4. ゲーム会社採用担当（ポートフォリオとしての完成度、技術力）
+
+各メンバーは「粗を探し、ダメ出しをする」姿勢で参加してください。
+
+手順：
+・それぞれの立場から、このゲームの良い点と不満点を1名ずつ述べてください。
+・その後、改善方法についてペルソナ同士で容赦のない議論を行ってください。
+・最後に、全員が合意した「ゲーム品質をプロレベルにするための優先改善案TOP10」をチケット形式で出力してください。</code>
+                        </div>
+                    </div>
+                </div>
+                <aside class="notes">
+                    2限ではマルチエージェントQAディスカッションを導入します。AIに小学生、実況者、プランナー、採用担当という複数のペルソナを持たせ、プレイ動画を元に擬似的なレビュー会議をさせます。プランナー目線のバグだけでなく、「子供が飽きるテンポ感」や「配信した時に画面が寂しい」といった複合的な視点から、お世辞抜きのチケットが一度に整理されます。
+                </aside>
+            </section>
+
+            <!-- Slide 10: 2限のイテレーションと応用 -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.5em; margin-bottom: 12px !important;">【演習6】QAデバッグ ＆ 改善イテレーション（60分）</h2>
+                <div style="text-align: left; font-size: 0.85em; width: 100%;">
+                    <p style="margin-top: 0; margin-bottom: 15px; color: #ccc;">
+                        2限のメイン作業時間です。自分たちのゲームの品質向上のため、このサイクルを何度も繰り返します。
+                    </p>
+                    <div class="glass-card" style="padding: 20px !important; margin: 15px 0 !important; border-color: var(--main-color);">
+                        <p style="margin: 0 0 10px 0; font-weight: bold; color: var(--main-color); font-size: 1.1em;">🚀 2限のデバッグ＆品質向上アクション</p>
+                        <ul style="margin: 0; padding-left: 1.5em; line-height: 1.7; color: #eee;">
+                            <li style="margin-bottom: 8px;"><b>イテレーションを2～3周回す：</b>「プレイ動画撮影 ➔ AIによるQAレビュー（チケット自動起票） ➔ AIによる修正案の提示・手動適用 ➔ 再検証」のサイクルを繰り返し、バグを撲滅します。</li>
+                            <li style="margin-bottom: 8px;"><b>マルチエージェントQAディスカッションの実行：</b>より広い視野での改善点（配信映え、手触り、ポートフォリオアピール）を取り込みます。</li>
+                            <li><b>手触りの向上に集中する：</b>敵を倒した瞬間やゲームオーバー時の演出（カメラの揺れ、ヒットストップ、画面の赤点滅、効果音タイミングなど）をAIに指示して徹底的に極めてください。</li>
+                        </ul>
+                    </div>
+                </div>
+                <aside class="notes">
+                    演習6は2限の実践時間です。バグチケットの修正に集中するチームも、引き続き新しいバグを探すチームも、この「撮影 ➔ AI分析 ➔ 修正案の提示・適用 ➔ 再撮影」のサイクルを何度も繰り返してください。手触りを極限まで高めていきましょう。
+                </aside>
+            </section>
+
+            <!-- Slide 11: 本日の提出について -->
+            <section>
+                <h2 class="glitch" style="font-size: 1.6em !important; color: var(--accent-color) !important; margin-bottom: 8px !important;">5. 授業終了時のQAデバッグ進捗報告</h2>
+                <div class="submit-layout">
+                    <div class="submit-col" style="padding: 12px !important;">
+                        <h3 style="color:#ffea00 !important; border-bottom:2px solid #ffea00; padding-bottom:6px; font-size:1.0em !important; margin:0 0 8px 0;">⏰ 提出期限：授業終了時（12:30）厳守</h3>
+                        <h3 style="color:var(--main-color) !important; border-bottom:2px solid var(--main-color); padding-bottom:6px; font-size:0.95em !important; margin:10px 0 8px 0;">【報告内容】</h3>
+                        <p style="font-size: 0.75em !important; color: #ccc; margin-bottom: 10px; line-height: 1.4;">
+                            授業終了までに、本日のAI協調QAサイクルによるデバッグ成果を<strong>Slackの指定スレッド</strong>に報告してください。
+                        </p>
+                        <ul style="font-size:0.7em !important; color:#fff; line-height:1.35 !important; list-style-type: none; margin: 0; padding: 0;">
+                            <li style="margin-bottom: 6px;">🔹 <b>AIによって起票された主要課題</b><br>
+                                <span style="color:#ccc;">（当初どのようなバグやUX上の不満点が厳しく指摘されたか）</span>
+                            </li>
+                            <li style="margin-bottom: 6px;">🔸 <b>AIの提示を参考に修正・クローズしたチケット数</b><br>
+                                <span style="color:#ccc;">（本日対応を完了したチケットの件数と、その内容）</span>
+                            </li>
+                            <li style="margin-bottom: 0;">🔹 <b>改善前後でのAI評価（手触り）の変化</b><br>
+                                <span style="color:#ccc;">（再レビューで評価がどう変わったか、残っている課題）</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="submit-col right" style="padding: 12px !important;">
+                        <h3 style="color:var(--accent-color) !important; font-size:0.95em !important; border-bottom:2px solid var(--accent-color); padding-bottom:4px; margin:0 0 6px 0;">【Slack報告テンプレート】</h3>
+                        <div class="template-box" style="font-size: 0.6em !important; padding: 8px !important; margin-top: 4px; line-height: 1.3;">
+                            投稿テンプレート：<br>
+                            <span style="color:#00ffcc;">【6/26 QA・AIデバッグ進捗報告】<br>
+                            ■ チーム名/氏名: チームシグマ / 山田<br>
+                            ■ ゲームタイトル: ARMORED 3D ACTION<br>
+                            ■ AIに指摘された主要課題: <br>
+                            - 敵が地面の下にめり込んで動かなくなるバグ<br>
+                            - レーダーの敵方向表示が上下逆になっている不具合<br>
+                            - 被弾した時の演出が地味で、当たっているかどうかが認知しにくい<br>
+                            ■ 本日の対応完了チケット（クローズ数）: 3件<br>
+                            - 地面めり込み修正、レーダー反転修正、被弾時画面赤点滅・画面揺れ追加<br>
+                            ■ 改善前後の評価の変化: <br>
+                            - 差分レビューにより「バグが解消され、攻撃を受けた際の認知性が大幅に高まり手触りが向上した」と★★★★★を獲得。<br>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <aside class="notes">
+                    本日の提出についてです。授業終了の12:30までに、自分のゲームがAI改善ループを経てどう変化したかを、Slackの指定スレッドにテンプレートに沿って報告してください。実際にAIを使ってクオリティがどう上がったかを共有しましょう。
+                </aside>
+            </section>
+
+            <!-- Slide 12: エンディング -->
+            <section style="justify-content: center !important;">
+                <h1 class="glitch" style="font-size: 2.3em !important; color: var(--accent-color) !important;">TEST, IMPROVE & EVOLVE.</h1>
+                <div class="accent-box" style="text-align: center; background: rgba(0,0,0,0.5); padding: 15px; border: 1px solid var(--main-color);">
+                    <p style="font-size: 0.85em; font-weight: bold; margin: 4px 0;">AIの客観的かつ冷徹な眼でバグと不親切さを叩き潰し、</p>
+                    <p style="font-size: 0.85em; font-weight: bold; margin: 4px 0;">AIの知恵を借りて高速にコードをクリーン＆アップグレードしよう。</p>
+                    <p style="color: var(--main-color); font-size: 0.75em; margin: 4px 0; margin-top: 10px;">Goal: Zero Bugs, Rich Feedback, and Stable Beta Release.</p>
+                </div>
+                <p style="font-size: 0.5em; margin-top: 30px; color: #666;">KRC Game Creator Course | Game Development 2026</p>
+            </section>
+
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.3.1/reveal.js"></script>
+    <script>
+        Reveal.initialize({
+            hash: true,
+            center: false,
+            transition: 'slide',
+            backgroundTransition: 'fade',
+            controls: true,
+            progress: true,
+            width: '100%',
+            height: '100%',
+            margin: 0,
+            minScale: 1,
+            maxScale: 1
+        });
+    </script>
+</body>
+</html>
